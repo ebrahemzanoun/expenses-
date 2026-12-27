@@ -117,6 +117,13 @@
     html.dark .drawer-item:not(.active):hover { background-color: #334155; color: #f8fafc; }
     html.dark #menuToggleBtn:hover,
     html.dark #themeToggleBtn:hover { background-color: #475569 !important; }
+    html.dark #kpiIncome { color: #34d399 !important; }
+    html.dark #kpiExpenses { color: #fb7185 !important; }
+    html.dark #kpiBalance.bal-pos { color: #34d399 !important; }
+    html.dark #kpiBalance.bal-neg { color: #fb7185 !important; }
+    html.dark #kpiBalance.bal-zero { color: #f8fafc !important; }
+    html.dark .op-income { color: #34d399 !important; }
+    html.dark .op-expense { color: #fb7185 !important; }
     html.dark #syncBtn.sync-connected { background-color: rgba(16, 185, 129, 0.16) !important; border-color: rgba(16, 185, 129, 0.4) !important; color: #6ee7b7 !important; }
     html.dark #syncBtn.sync-connected:hover { background-color: rgba(16, 185, 129, 0.24) !important; }
     html.dark #syncBtn:not(.sync-connected) { background-color: #334155 !important; border-color: #475569 !important; color: #e2e8f0 !important; }
@@ -216,25 +223,25 @@
 
       <!-- KPI Grid -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="card p-4 sm:p-5">
+        <div data-goto="income" role="button" tabindex="0" class="card p-4 sm:p-5 cursor-pointer hover:shadow-md hover:border-emerald-300 transition active:scale-[0.99]">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-semibold text-slate-500">إجمالي الدخل</span>
             <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <i data-lucide="trending-up" class="w-4 h-4"></i>
             </span>
           </div>
-          <div id="kpiIncome" class="text-2xl font-bold text-slate-900 num">0 ₪</div>
+          <div id="kpiIncome" class="text-2xl font-bold text-emerald-600 num">0 ₪</div>
           <p id="kpiIncomeSub" class="text-xs text-slate-500 mt-1">0 عملية</p>
         </div>
 
-        <div class="card p-4 sm:p-5">
+        <div data-goto="expenses" role="button" tabindex="0" class="card p-4 sm:p-5 cursor-pointer hover:shadow-md hover:border-rose-300 transition active:scale-[0.99]">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-semibold text-slate-500">إجمالي المصاريف</span>
             <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
               <i data-lucide="trending-down" class="w-4 h-4"></i>
             </span>
           </div>
-          <div id="kpiExpenses" class="text-2xl font-bold text-slate-900 num">0 ₪</div>
+          <div id="kpiExpenses" class="text-2xl font-bold text-rose-600 num">0 ₪</div>
           <p id="kpiExpensesSub" class="text-xs text-slate-500 mt-1">0 عملية</p>
         </div>
 
@@ -245,17 +252,16 @@
               <i data-lucide="piggy-bank" class="w-4 h-4"></i>
             </span>
           </div>
-          <div id="kpiBalance" class="text-2xl font-bold text-brand-700 num">0 ₪</div>
+          <div id="kpiBalance" class="text-2xl font-bold text-slate-900 num">0 ₪</div>
           <p id="kpiBalanceSub" class="text-xs text-slate-500 mt-1">لا توجد عمليات بعد</p>
         </div>
 
       </div>
 
-      <!-- Recent Expenses -->
+      <!-- Recent Operations (Income + Expenses) -->
       <div class="card p-4 sm:p-5">
         <div class="flex items-center justify-between mb-3">
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">أحدث المصاريف</h2>
-          <button type="button" data-goto="expenses" class="text-xs font-semibold text-brand-700 hover:underline">عرض الكل</button>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">أحدث العمليات</h2>
         </div>
         <div id="recentExpensesList" class="divide-y divide-slate-100"></div>
       </div>
@@ -263,6 +269,17 @@
 
     <!-- EXPENSES TAB -->
     <section id="tab-expenses" class="tab-panel hidden fade-in space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">المصاريف</h2>
+          <p class="text-xs text-slate-500">سجّل وتابع جميع مصاريفك</p>
+        </div>
+        <button id="addExpenseTabBtn" type="button" class="inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-brand-700 text-white hover:bg-brand-800 transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          إضافة مصروف
+        </button>
+      </div>
+
       <div class="card p-4">
         <div class="flex items-center gap-2">
           <div class="relative flex-1 min-w-0">
@@ -760,36 +777,53 @@
       const balEl = document.getElementById('kpiBalance');
       const balWrap = document.getElementById('kpiBalanceIconWrap');
       balEl.textContent = fmtMoney(balance);
-      if (balance < 0) {
-        balEl.className = 'text-2xl font-bold text-rose-600 num';
+      if (balance > 0) {
+        balEl.className = 'text-2xl font-bold text-emerald-600 bal-pos num';
+        balWrap.className = 'w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center';
+      } else if (balance < 0) {
+        balEl.className = 'text-2xl font-bold text-rose-600 bal-neg num';
         balWrap.className = 'w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center';
       } else {
-        balEl.className = 'text-2xl font-bold text-brand-700 num';
-        balWrap.className = 'w-8 h-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center';
+        balEl.className = 'text-2xl font-bold text-slate-900 bal-zero num';
+        balWrap.className = 'w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center';
       }
       document.getElementById('kpiBalanceSub').textContent = totalIncome > 0
         ? `نسبة الصرف ${spendPct}% من الدخل`
         : (totalExpenses > 0 ? 'لم يُسجل دخل بعد' : 'لا توجد عمليات بعد');
 
       const recentWrap = document.getElementById('recentExpensesList');
-      const recent = [...state.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 7);
+      const combined = [
+        ...state.income.map(i => ({ ...i, _kind: 'income' })),
+        ...state.expenses.map(e => ({ ...e, _kind: 'expense' }))
+      ];
+      combined.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const recent = combined.slice(0, 8);
       if (recent.length === 0) {
-        recentWrap.innerHTML = `<div class="py-8 text-center text-slate-400 text-sm">لا توجد مصاريف بعد. اضغط «مصروف جديد» للبدء.</div>`;
+        recentWrap.innerHTML = `<div class="py-8 text-center text-slate-400 text-sm">لا توجد عمليات دخل أو مصاريف مسجلة بعد.</div>`;
       } else {
-        recentWrap.innerHTML = recent.map(e => {
-          const catName = (e.category || '').trim() || 'غير مصنف';
-          const color = colorForLabel(catName);
-          const toText = e.recipient ? `إلى: ${escapeHtml(e.recipient)}` : '';
+        recentWrap.innerHTML = recent.map(item => {
+          const isInc = item._kind === 'income';
+          const dotColor = isInc ? 'bg-emerald-500' : 'bg-rose-500';
+          const amountClass = isInc ? 'text-emerald-600 op-income' : 'text-rose-600 op-expense';
+          const badgeClass = isInc ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700';
+          const badgeLabel = isInc ? 'دخل' : 'مصروف';
+          const sign = isInc ? '+' : '-';
+          const metaParts = isInc
+            ? [item.type ? escapeHtml(item.type) : '', escapeHtml(item.date)].filter(Boolean)
+            : [item.recipient ? `إلى: ${escapeHtml(item.recipient)}` : '', item.category ? escapeHtml(item.category) : '', escapeHtml(item.date), item.payment ? escapeHtml(item.payment) : ''].filter(Boolean);
           return `
             <div class="py-2.5 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}"></span>
                 <div class="min-w-0">
-                  <div class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(e.title)}</div>
-                  <div class="text-xs text-slate-500 truncate">${[toText, escapeHtml(catName), escapeHtml(e.date), escapeHtml(e.payment || '')].filter(Boolean).join(' • ')}</div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(item.title)}</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${badgeClass}">${badgeLabel}</span>
+                  </div>
+                  <div class="text-xs text-slate-500 truncate mt-0.5">${metaParts.join(' • ')}</div>
                 </div>
               </div>
-              <div class="text-sm font-bold text-rose-600 num shrink-0">${fmtMoney(e.amount)}</div>
+              <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${sign} ${fmtMoney(item.amount)}</div>
             </div>
           `;
         }).join('');
@@ -1184,8 +1218,14 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.querySelectorAll('[data-goto]').forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.goto));
+    document.querySelectorAll('[data-goto]').forEach(el => {
+      el.addEventListener('click', () => switchTab(el.dataset.goto));
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          switchTab(el.dataset.goto);
+        }
+      });
     });
 
     document.getElementById('drawerAddExpenseBtn').addEventListener('click', () => openExpenseModal());
@@ -1487,6 +1527,7 @@
 
     document.getElementById('syncBtn').addEventListener('click', openSyncModal);
     initCloud();
+    document.getElementById('addExpenseTabBtn').addEventListener('click', () => openExpenseModal());
     document.getElementById('addIncomeTabBtn').addEventListener('click', () => openIncomeModal());
 
     document.getElementById('modalCloseBtn').addEventListener('click', () => closeModal(false));
