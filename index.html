@@ -570,10 +570,10 @@
     function safeHistoryBack() {
       if (isHandlingPopState) return;
       try {
-        if (history.state && history.state.kind) {
+        if (history.state && history.state.kind && history.state.kind !== 'root') {
           isHandlingPopState = true;
           history.back();
-          setTimeout(() => { isHandlingPopState = false; }, 120);
+          setTimeout(() => { isHandlingPopState = false; }, 250);
         }
       } catch (e) {}
     }
@@ -833,9 +833,6 @@
           const isInc = item._kind === 'income';
           const dotColor = isInc ? 'bg-emerald-500' : 'bg-rose-500';
           const amountClass = isInc ? 'text-emerald-600 op-income' : 'text-rose-600 op-expense';
-          const badgeClass = isInc ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700';
-          const badgeLabel = isInc ? 'دخل' : 'مصروف';
-          const sign = isInc ? '+' : '-';
           const metaParts = isInc
             ? [item.type ? escapeHtml(item.type) : '', escapeHtml(item.date)].filter(Boolean)
             : [item.recipient ? `إلى: ${escapeHtml(item.recipient)}` : '', item.category ? escapeHtml(item.category) : '', escapeHtml(item.date), item.payment ? escapeHtml(item.payment) : ''].filter(Boolean);
@@ -844,14 +841,11 @@
               <div class="flex items-center gap-3 min-w-0">
                 <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}"></span>
                 <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(item.title)}</span>
-                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${badgeClass}">${badgeLabel}</span>
-                  </div>
+                  <div class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(item.title)}</div>
                   <div class="text-xs text-slate-500 truncate mt-0.5">${metaParts.join(' • ')}</div>
                 </div>
               </div>
-              <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${sign} ${fmtMoney(item.amount)}</div>
+              <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${fmtMoney(item.amount)}</div>
             </div>
           `;
         }).join('');
@@ -1074,8 +1068,6 @@
         const isInc = item._kind === 'income';
         const dotColor = isInc ? 'bg-emerald-500' : 'bg-rose-500';
         const amountClass = isInc ? 'text-emerald-600' : 'text-rose-600';
-        const badgeLabel = isInc ? 'دخل' : 'مصروف';
-        const sign = isInc ? '+' : '-';
         const metaParts = isInc
           ? [item.type ? escapeHtml(item.type) : '', escapeHtml(item.date)].filter(Boolean)
           : [item.recipient ? `إلى: ${escapeHtml(item.recipient)}` : '', item.category ? escapeHtml(item.category) : '', escapeHtml(item.date), item.payment ? escapeHtml(item.payment) : ''].filter(Boolean);
@@ -1084,11 +1076,11 @@
             <div class="flex items-center gap-2.5 min-w-0">
               <span class="w-2 h-2 rounded-full shrink-0 ${dotColor}"></span>
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-slate-900">${escapeHtml(item.title)} <span class="text-[11px] font-bold text-slate-500">(${badgeLabel})</span></div>
+                <div class="text-sm font-semibold text-slate-900">${escapeHtml(item.title)}</div>
                 <div class="text-xs text-slate-500">${metaParts.join(' • ')}</div>
               </div>
             </div>
-            <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${sign} ${fmtMoney(item.amount)}</div>
+            <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${fmtMoney(item.amount)}</div>
           </div>
         `;
       }).join('');
@@ -1181,7 +1173,8 @@
             showToast('تم تسجيل المصروف');
           }
           saveState();
-          closeModal();
+          try { history.replaceState({ tab: activeTab, kind: navHistory.length > 1 ? 'tab' : 'root' }, ''); } catch (e) {}
+          closeModal(true);
           renderAll();
         });
       });
