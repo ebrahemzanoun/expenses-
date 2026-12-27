@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إدارة المصاريف</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="إدارة المصاريف">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          },
+          fontFamily: {
+            sans: ['"Segoe UI"', 'Tahoma', 'Arial', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background-color: #f4f7f6;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    .drawer-item.active {
+      background-color: #0f766e;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
+    }
+    .drawer-item:not(.active):hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    #sideDrawer {
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #sideDrawer.open {
+      transform: translateX(0);
+    }
+    #drawerBackdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    #drawerBackdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    @media print {
+      header, #sideDrawer, #drawerBackdrop, main, .no-print, #modalBackdrop, #toastContainer { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      #printOnlySheet { display: block !important; padding: 16px; }
+      #printStatsRow { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 12px !important; }
+      #printOnlySheet .print-card { border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; background: #ffffff !important; }
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    /* Dark Mode Theme */
+    html.dark body { background-color: #0f172a; color: #f1f5f9; }
+    html.dark header,
+    html.dark #sideDrawer,
+    html.dark #modalCard,
+    html.dark .card { background-color: #1e293b; border-color: #334155; color: #f1f5f9; }
+    html.dark .bg-white { background-color: #1e293b !important; }
+    html.dark .bg-slate-50 { background-color: #0f172a !important; }
+    html.dark .bg-slate-100 { background-color: #334155 !important; }
+    html.dark .border-slate-100,
+    html.dark .border-slate-200 { border-color: #334155 !important; }
+    html.dark .text-slate-900,
+    html.dark .text-slate-800 { color: #f8fafc !important; }
+    html.dark .text-slate-700,
+    html.dark .text-slate-600 { color: #cbd5e1 !important; }
+    html.dark .text-slate-500,
+    html.dark .text-slate-400 { color: #94a3b8 !important; }
+    html.dark input,
+    html.dark select,
+    html.dark textarea { background-color: #0f172a !important; border-color: #334155 !important; color: #f8fafc !important; }
+    html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #334155 !important; }
+    html.dark tr:hover { background-color: rgba(51, 65, 85, 0.5) !important; }
+    html.dark .drawer-item:not(.active):hover { background-color: #334155; color: #f8fafc; }
+    html.dark #menuToggleBtn:hover,
+    html.dark #themeToggleBtn:hover { background-color: #475569 !important; }
+    html.dark #kpiIncome { color: #34d399 !important; }
+    html.dark #kpiExpenses { color: #fb7185 !important; }
+    html.dark #kpiBalance.bal-pos { color: #34d399 !important; }
+    html.dark #kpiBalance.bal-neg { color: #fb7185 !important; }
+    html.dark #kpiBalance.bal-zero { color: #f8fafc !important; }
+    html.dark .op-income { color: #34d399 !important; }
+    html.dark .op-expense { color: #fb7185 !important; }
+    html.dark #syncBtn.sync-connected { background-color: rgba(16, 185, 129, 0.16) !important; border-color: rgba(16, 185, 129, 0.4) !important; color: #6ee7b7 !important; }
+    html.dark #syncBtn.sync-connected:hover { background-color: rgba(16, 185, 129, 0.24) !important; }
+    html.dark #syncBtn:not(.sync-connected) { background-color: #334155 !important; border-color: #475569 !important; color: #e2e8f0 !important; }
+    html.dark #syncBtn:not(.sync-connected):hover { background-color: #475569 !important; }
+  </style>
+  <!-- Vercel Web Analytics -->
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Drawer Backdrop -->
+  <div id="drawerBackdrop" class="fixed inset-0 z-40 bg-slate-900/45"></div>
+
+  <!-- Hidden Slide-Out Side Drawer (Right side for RTL: swipe left to open, swipe right to close) -->
+  <aside id="sideDrawer" aria-label="القائمة الجانبية" class="fixed top-0 right-0 bottom-0 z-50 w-72 max-w-[82vw] bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+    <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="wallet" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div id="drawerTitle" class="font-bold text-slate-900 text-sm">إدارة المصاريف</div>
+          <div class="text-[11px] text-slate-400">اسحب لليمين للإغلاق</div>
+        </div>
+      </div>
+      <button id="drawerCloseBtn" type="button" aria-label="إغلاق القائمة" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <nav class="p-3 space-y-1.5 flex-1 overflow-y-auto">
+      <button type="button" data-tab="dashboard" class="drawer-item active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 transition text-right">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+        ملخصي
+      </button>
+      <button type="button" data-tab="expenses" class="drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 transition text-right">
+        <i data-lucide="receipt" class="w-4 h-4 shrink-0"></i>
+        المصاريف
+      </button>
+      <button type="button" data-tab="income" class="drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 transition text-right">
+        <i data-lucide="banknote" class="w-4 h-4 shrink-0"></i>
+        الدخل
+      </button>
+      <button type="button" data-tab="reports" class="drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 transition text-right">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4 shrink-0"></i>
+        التقارير والنسخ
+      </button>
+    </nav>
+
+    <div class="p-3 border-t border-slate-100 space-y-2">
+      <button id="drawerAddExpenseBtn" type="button" class="w-full inline-flex items-center justify-center gap-2 text-sm font-semibold px-3 py-2.5 rounded-xl bg-brand-700 text-white hover:bg-brand-800 transition">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        مصروف جديد
+      </button>
+      <button id="drawerAddIncomeBtn" type="button" class="w-full inline-flex items-center justify-center gap-2 text-sm font-semibold px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+        إضافة دخل
+      </button>
+      <button id="installAppBtn" type="button" class="hidden w-full inline-flex items-center justify-center gap-2 text-sm font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 hover:bg-slate-200 transition">
+        <i data-lucide="download" class="w-4 h-4"></i>
+        تثبيت التطبيق على الجهاز
+      </button>
+    </div>
+  </aside>
+
+  <!-- Subtle Right Edge Swipe Hint -->
+  <div id="edgeSwipeHint" title="اسحب لليسار لفتح القائمة" class="fixed top-1/2 -translate-y-1/2 right-0 w-1.5 h-16 bg-brand-600/30 rounded-l-full z-20 pointer-events-none no-print"></div>
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="menuToggleBtn" type="button" aria-label="فتح القائمة الجانبية" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 transition">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div class="min-w-0">
+          <h1 id="headerTitle" class="text-base sm:text-lg font-bold text-slate-900 truncate">ملخصي</h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="syncBtn" type="button" title="المزامنة والتخزين الاحتياطي" aria-label="المزامنة والتخزين الاحتياطي" class="h-10 px-3.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 inline-flex items-center gap-2 text-xs sm:text-sm font-semibold shrink-0 transition">
+          <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+          <span>مزامنة</span>
+          <i id="syncIcon" data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0"></i>
+        </button>
+        <button id="themeToggleBtn" type="button" title="الوضع الليلي" aria-label="تبديل الوضع الليلي" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 transition">
+          <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+
+    <!-- DASHBOARD TAB -->
+    <section id="tab-dashboard" class="tab-panel fade-in space-y-5">
+
+      <!-- KPI Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div data-goto="income" role="button" tabindex="0" class="card p-4 sm:p-5 cursor-pointer hover:shadow-md hover:border-emerald-300 transition active:scale-[0.99]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-500">إجمالي الدخل</span>
+            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="trending-up" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiIncome" class="text-2xl font-bold text-emerald-600 num">0 ₪</div>
+          <p id="kpiIncomeSub" class="text-xs text-slate-500 mt-1">0 عملية</p>
+        </div>
+
+        <div data-goto="expenses" role="button" tabindex="0" class="card p-4 sm:p-5 cursor-pointer hover:shadow-md hover:border-rose-300 transition active:scale-[0.99]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-500">إجمالي المصاريف</span>
+            <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <i data-lucide="trending-down" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiExpenses" class="text-2xl font-bold text-rose-600 num">0 ₪</div>
+          <p id="kpiExpensesSub" class="text-xs text-slate-500 mt-1">0 عملية</p>
+        </div>
+
+        <div class="card p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-500">المتبقي معي</span>
+            <span id="kpiBalanceIconWrap" class="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center">
+              <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiBalance" class="text-2xl font-bold text-slate-900 num">0 ₪</div>
+          <p id="kpiBalanceSub" class="text-xs text-slate-500 mt-1">لا توجد عمليات بعد</p>
+        </div>
+
+      </div>
+
+      <!-- Recent Operations (Income + Expenses) -->
+      <div class="card p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">أحدث العمليات</h2>
+        </div>
+        <div id="recentExpensesList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- EXPENSES TAB -->
+    <section id="tab-expenses" class="tab-panel hidden fade-in space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">المصاريف</h2>
+          <p class="text-xs text-slate-500">سجّل وتابع جميع مصاريفك</p>
+        </div>
+        <button id="addExpenseTabBtn" type="button" class="inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-brand-700 text-white hover:bg-brand-800 transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          إضافة مصروف
+        </button>
+      </div>
+
+      <div class="card p-4">
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1 min-w-0">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+            <input id="expSearch" type="text" placeholder="ابحث في المصاريف..." class="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+          </div>
+          <button id="toggleFiltersBtn" type="button" aria-expanded="false" aria-controls="expFiltersPanel" class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+            <span>الفلاتر</span>
+            <span id="filtersActiveDot" class="hidden w-2 h-2 rounded-full bg-brand-600"></span>
+          </button>
+        </div>
+
+        <div id="expFiltersPanel" class="hidden mt-3 pt-3 border-t border-slate-100 space-y-3 fade-in">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <select id="expFilterCat" class="py-2 px-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="">كل الأنواع</option>
+            </select>
+            <select id="expFilterRecipient" class="py-2 px-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="">كل الجهات / الأشخاص</option>
+            </select>
+            <select id="expSort" class="py-2 px-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="date-desc">الأحدث تاريخاً</option>
+              <option value="date-asc">الأقدم تاريخاً</option>
+              <option value="amount-desc">الأعلى مبلغاً</option>
+              <option value="amount-asc">الأقل مبلغاً</option>
+            </select>
+          </div>
+          <div class="flex justify-end">
+            <button id="expResetFilters" type="button" class="text-xs text-slate-500 hover:text-slate-800 font-semibold">إعادة ضبط الفلاتر</button>
+          </div>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div>المعروض: <strong id="expFilteredCount" class="text-slate-900">0</strong> عملية • الإجمالي: <strong id="expFilteredTotal" class="text-rose-600 num">0 ₪</strong></div>
+          <button id="expExportBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            تصدير Excel
+          </button>
+        </div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-50 text-slate-500 text-xs border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 font-semibold">التاريخ</th>
+                <th class="px-4 py-3 font-semibold">المصروف</th>
+                <th class="px-4 py-3 font-semibold">لمن ذهب</th>
+                <th class="px-4 py-3 font-semibold">النوع</th>
+                <th class="px-4 py-3 font-semibold">طريقة الدفع</th>
+                <th class="px-4 py-3 font-semibold">المبلغ</th>
+                <th class="px-4 py-3 font-semibold text-center no-print">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="expensesTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div id="expensesEmpty" class="hidden py-12 text-center text-slate-400">
+          <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+          <p class="text-sm font-medium">لا توجد مصاريف مسجلة بعد</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- INCOME TAB -->
+    <section id="tab-income" class="tab-panel hidden fade-in space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">الدخل</h2>
+          <p class="text-xs text-slate-500">سجّل المبالغ الداخلة إليك</p>
+        </div>
+        <button id="addIncomeTabBtn" type="button" class="inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-sm">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          إضافة دخل
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" id="incomeSummaryCards"></div>
+
+      <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-50 text-slate-500 text-xs border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 font-semibold">التاريخ</th>
+                <th class="px-4 py-3 font-semibold">الوصف / المصدر</th>
+                <th class="px-4 py-3 font-semibold">النوع</th>
+                <th class="px-4 py-3 font-semibold">المبلغ</th>
+                <th class="px-4 py-3 font-semibold text-center no-print">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="incomeTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div id="incomeEmpty" class="hidden py-12 text-center text-slate-400">
+          <i data-lucide="banknote" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+          <p class="text-sm font-medium">لا يوجد دخل مسجل بعد</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPORTS TAB -->
+    <section id="tab-reports" class="tab-panel hidden fade-in space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="card p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
+              <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">تصدير Excel</h3>
+            <p class="text-xs text-slate-500 mt-1">يعمل بدون إنترنت وبالتنسيق والألوان المعتمدة (RTL).</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="reportExportExpensesCsv" type="button" class="flex-1 text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">المصاريف Excel</button>
+            <button id="reportExportIncomeCsv" type="button" class="flex-1 text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200 transition">الدخل Excel</button>
+          </div>
+        </div>
+
+        <div class="card p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-3">
+              <i data-lucide="printer" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">طباعة التقرير</h3>
+            <p class="text-xs text-slate-500 mt-1">اطبع الملخص أو احفظه كملف PDF للمراجعة الشخصية.</p>
+          </div>
+          <button id="printReportBtn" type="button" class="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition">طباعة التقرير</button>
+        </div>
+
+        <div class="card p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mb-3">
+              <i data-lucide="database" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">نسخة احتياطية خاصة</h3>
+            <p class="text-xs text-slate-500 mt-1">بياناتك محفوظة محلياً في متصفحك فقط، وتقدر تحفظ نسخة احتياطية أو تستعيدها.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="exportJsonBtn" type="button" class="flex-1 text-xs font-semibold px-3 py-2 rounded-xl bg-slate-800 text-white hover:bg-slate-900 transition">تنزيل نسخة</button>
+            <label class="flex-1 text-center cursor-pointer text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200 transition">
+              استعادة ملف
+              <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden">
+            </label>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Print-Only Sheet: Horizontal Top Stats + Latest Operations only -->
+  <section id="printOnlySheet" class="hidden max-w-4xl mx-auto" dir="rtl">
+    <div class="mb-5 pb-3 border-b border-slate-300 flex items-center justify-between">
+      <h1 class="text-xl font-bold text-slate-900">ملخص إدارة المصاريف</h1>
+      <span id="printSheetDate" class="text-xs text-slate-500"></span>
+    </div>
+    <div id="printStatsRow" class="mb-6 text-center">
+      <div class="print-card">
+        <div class="text-xs text-slate-500 font-semibold">إجمالي الدخل</div>
+        <div id="printKpiIncome" class="text-xl font-bold text-emerald-600 num mt-1">0 ₪</div>
+      </div>
+      <div class="print-card">
+        <div class="text-xs text-slate-500 font-semibold">إجمالي المصاريف</div>
+        <div id="printKpiExpenses" class="text-xl font-bold text-rose-600 num mt-1">0 ₪</div>
+      </div>
+      <div class="print-card">
+        <div class="text-xs text-slate-500 font-semibold">المتبقي معي</div>
+        <div id="printKpiBalance" class="text-xl font-bold text-slate-900 num mt-1">0 ₪</div>
+      </div>
+    </div>
+    <div class="print-card">
+      <h2 class="text-sm font-bold text-slate-900 mb-3">أحدث العمليات</h2>
+      <div id="printRecentList" class="divide-y divide-slate-200"></div>
+    </div>
+  </section>
+
+  <!-- Modal Backdrop -->
+  <div id="modalBackdrop" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
+    <div id="modalCard" class="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden fade-in my-auto">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold text-slate-900">عنوان</h3>
+        <button id="modalCloseBtn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-4 right-4 sm:right-auto sm:w-80 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY = 'personal_expenses_app_v3';
+
+    const TAB_LABELS = {
+      dashboard: 'ملخصي',
+      expenses: 'المصاريف',
+      income: 'الدخل',
+      reports: 'التقارير والنسخ'
+    };
+
+    const CHART_PALETTE = [
+      '#0f766e', '#ea580c', '#0284c7', '#92400e', '#7c3aed',
+      '#e11d48', '#ca8a04', '#475569', '#059669', '#db2777'
+    ];
+
+    function colorForLabel(label) {
+      const s = String(label || 'غير مصنف');
+      let hash = 0;
+      for (let i = 0; i < s.length; i++) {
+        hash = ((hash << 5) - hash) + s.charCodeAt(i);
+        hash |= 0;
+      }
+      return CHART_PALETTE[Math.abs(hash) % CHART_PALETTE.length];
+    }
+
+    function todayISO(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function createEmptyState(prevProfile) {
+      return {
+        profile: prevProfile ? { ...prevProfile } : { title: 'إدارة المصاريف', period: '', currency: '₪' },
+        expenses: [],
+        income: []
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'dashboard';
+    let navHistory = ['dashboard'];
+    let isHandlingPopState = false;
+
+    function pushNavState(kind) {
+      if (isHandlingPopState) return;
+      try {
+        history.pushState({ tab: activeTab, kind }, '');
+      } catch (e) {}
+    }
+
+    function safeHistoryBack() {
+      if (isHandlingPopState) return;
+      try {
+        if (history.state && history.state.kind && history.state.kind !== 'root') {
+          isHandlingPopState = true;
+          history.back();
+          setTimeout(() => { isHandlingPopState = false; }, 250);
+        }
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.profile && Array.isArray(parsed.expenses) && Array.isArray(parsed.income)) {
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return createEmptyState();
+    }
+
+    function saveState(skipCloud = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      if (!skipCloud && typeof isCloudConnected !== 'undefined' && isCloudConnected && typeof pushToCloud === 'function') {
+        pushToCloud();
+      }
+    }
+
+    function fmtMoney(n) {
+      const val = Number(n) || 0;
+      return `${val.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${state.profile.currency}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function getUniqueValues(list, field) {
+      const set = new Set();
+      list.forEach(item => {
+        const v = (item[field] || '').trim();
+        if (v) set.add(v);
+      });
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
+    }
+
+    function getTotalExpenses() {
+      return state.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white';
+      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto fade-in`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 260);
+      }, 2500);
+    }
+
+    // ---- SIDE DRAWER + TOUCH SWIPE ----
+    function openDrawer() {
+      if (isDrawerOpen()) return;
+      document.getElementById('sideDrawer').classList.add('open');
+      document.getElementById('drawerBackdrop').classList.add('open');
+      pushNavState('drawer');
+    }
+
+    function closeDrawer(fromPop = false) {
+      if (!isDrawerOpen()) return;
+      document.getElementById('sideDrawer').classList.remove('open');
+      document.getElementById('drawerBackdrop').classList.remove('open');
+      if (!fromPop && history.state && history.state.kind === 'drawer') {
+        safeHistoryBack();
+      }
+    }
+
+    function isDrawerOpen() {
+      return document.getElementById('sideDrawer').classList.contains('open');
+    }
+
+    let touchStartX = null;
+    let touchStartY = null;
+    let touchStartedInScrollable = false;
+
+    document.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) return;
+      const modalOpen = !document.getElementById('modalBackdrop').classList.contains('hidden');
+      if (modalOpen) { touchStartX = null; return; }
+      const target = e.target;
+      touchStartedInScrollable = Boolean(target && target.closest && target.closest('.overflow-x-auto, input, select, textarea'));
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    document.addEventListener('touchend', e => {
+      if (touchStartX === null || touchStartY === null) return;
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      touchStartX = null;
+      touchStartY = null;
+
+      if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+
+      if (!isDrawerOpen() && dx < -55 && !touchStartedInScrollable) {
+        openDrawer();
+      } else if (isDrawerOpen() && dx > 55) {
+        closeDrawer();
+      }
+    }, { passive: true });
+
+    function isModalOpen() {
+      return !document.getElementById('modalBackdrop').classList.contains('hidden');
+    }
+
+    function openModal(title, bodyHtml, onMount) {
+      const wasOpen = isModalOpen();
+      closeDrawer(true);
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+      if (!wasOpen) pushNavState('modal');
+      if (typeof onMount === 'function') onMount();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal(fromPop = false) {
+      if (!isModalOpen()) return;
+      document.getElementById('modalBackdrop').classList.add('hidden');
+      document.getElementById('modalBody').innerHTML = '';
+      if (!fromPop && history.state && history.state.kind === 'modal') {
+        safeHistoryBack();
+      }
+    }
+
+    function confirmModal(title, message, confirmLabel, onConfirm) {
+      openModal(title, `
+        <p class="text-sm text-slate-600 leading-relaxed mb-5">${escapeHtml(message)}</p>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" id="cancelConfirmBtn" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">إلغاء</button>
+          <button type="button" id="doConfirmBtn" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">${escapeHtml(confirmLabel)}</button>
+        </div>
+      `, () => {
+        document.getElementById('cancelConfirmBtn').addEventListener('click', () => closeModal(false));
+        document.getElementById('doConfirmBtn').addEventListener('click', () => {
+          closeModal();
+          onConfirm();
+        });
+      });
+    }
+
+    function switchTab(tab, fromPop = false) {
+      if (!TAB_LABELS[tab]) tab = 'dashboard';
+      const changed = tab !== activeTab;
+      activeTab = tab;
+      document.querySelectorAll('.drawer-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
+      });
+      document.getElementById('headerTitle').textContent = TAB_LABELS[tab];
+      closeDrawer(true);
+      if (!fromPop && changed) {
+        navHistory.push(tab);
+        pushNavState('tab');
+      }
+      // PWA Service Worker & Install Prompt
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.remove('hidden');
+    });
+
+    const installBtn = document.getElementById('installAppBtn');
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installBtn.classList.add('hidden');
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.add('hidden');
+      showToast('تم تثبيت التطبيق بنجاح');
+    });
+
+    renderAll();
+    }
+
+    function renderHeader() {
+      document.getElementById('headerTitle').textContent = TAB_LABELS[activeTab] || 'ملخصي';
+      document.getElementById('drawerTitle').textContent = 'إدارة المصاريف';
+    }
+
+    function renderDashboard() {
+      const totalIncome = state.income.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const totalExpenses = getTotalExpenses();
+      const balance = totalIncome - totalExpenses;
+      const spendPct = totalIncome > 0 ? Math.round((totalExpenses / totalIncome) * 100) : 0;
+
+      document.getElementById('kpiIncome').textContent = fmtMoney(totalIncome);
+      document.getElementById('kpiIncomeSub').textContent = `${state.income.length} عملية`;
+
+      document.getElementById('kpiExpenses').textContent = fmtMoney(totalExpenses);
+      document.getElementById('kpiExpensesSub').textContent = `${state.expenses.length} عملية`;
+
+      const balEl = document.getElementById('kpiBalance');
+      const balWrap = document.getElementById('kpiBalanceIconWrap');
+      balEl.textContent = fmtMoney(balance);
+      if (balance > 0) {
+        balEl.className = 'text-2xl font-bold text-emerald-600 bal-pos num';
+        balWrap.className = 'w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center';
+      } else if (balance < 0) {
+        balEl.className = 'text-2xl font-bold text-rose-600 bal-neg num';
+        balWrap.className = 'w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center';
+      } else {
+        balEl.className = 'text-2xl font-bold text-slate-900 bal-zero num';
+        balWrap.className = 'w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center';
+      }
+      document.getElementById('kpiBalanceSub').textContent = totalIncome > 0
+        ? `نسبة الصرف ${spendPct}% من الدخل`
+        : (totalExpenses > 0 ? 'لم يُسجل دخل بعد' : 'لا توجد عمليات بعد');
+
+      const recentWrap = document.getElementById('recentExpensesList');
+      const combined = [
+        ...state.income.map(i => ({ ...i, _kind: 'income' })),
+        ...state.expenses.map(e => ({ ...e, _kind: 'expense' }))
+      ];
+      combined.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const recent = combined.slice(0, 8);
+      if (recent.length === 0) {
+        recentWrap.innerHTML = `<div class="py-8 text-center text-slate-400 text-sm">لا توجد عمليات دخل أو مصاريف مسجلة بعد.</div>`;
+      } else {
+        recentWrap.innerHTML = recent.map(item => {
+          const isInc = item._kind === 'income';
+          const dotColor = isInc ? 'bg-emerald-500' : 'bg-rose-500';
+          const amountClass = isInc ? 'text-emerald-600 op-income' : 'text-rose-600 op-expense';
+          const metaParts = isInc
+            ? [item.type ? escapeHtml(item.type) : '', escapeHtml(item.date)].filter(Boolean)
+            : [item.recipient ? `إلى: ${escapeHtml(item.recipient)}` : '', item.category ? escapeHtml(item.category) : '', escapeHtml(item.date), item.payment ? escapeHtml(item.payment) : ''].filter(Boolean);
+          return `
+            <div class="py-2.5 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}"></span>
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(item.title)}</div>
+                  <div class="text-xs text-slate-500 truncate mt-0.5">${metaParts.join(' • ')}</div>
+                </div>
+              </div>
+              <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${fmtMoney(item.amount)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+    }
+
+    function renderExpenses() {
+      const catSelect = document.getElementById('expFilterCat');
+      const currentCat = catSelect.value;
+      const cats = getUniqueValues(state.expenses, 'category');
+      catSelect.innerHTML = `<option value="">كل الأنواع</option>` +
+        cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      catSelect.value = currentCat;
+
+      const recSelect = document.getElementById('expFilterRecipient');
+      const currentRec = recSelect.value;
+      const recs = getUniqueValues(state.expenses, 'recipient');
+      recSelect.innerHTML = `<option value="">كل الجهات / الأشخاص</option>` +
+        recs.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+      recSelect.value = currentRec;
+
+      const q = document.getElementById('expSearch').value.trim().toLowerCase();
+      const fCat = catSelect.value;
+      const fRec = recSelect.value;
+      const sort = document.getElementById('expSort').value;
+
+      let list = state.expenses.filter(e => {
+        if (fCat && (e.category || '').trim() !== fCat) return false;
+        if (fRec && (e.recipient || '').trim() !== fRec) return false;
+        if (q) {
+          const hay = `${e.title} ${e.recipient || ''} ${e.category || ''} ${e.notes || ''} ${e.payment || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (sort === 'date-asc') return (a.date || '').localeCompare(b.date || '');
+        if (sort === 'amount-desc') return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+        if (sort === 'amount-asc') return (Number(a.amount) || 0) - (Number(b.amount) || 0);
+        return (b.date || '').localeCompare(a.date || '');
+      });
+
+      const hasActiveFilter = Boolean(fCat || fRec || sort !== 'date-desc');
+      const dot = document.getElementById('filtersActiveDot');
+      if (dot) dot.classList.toggle('hidden', !hasActiveFilter);
+
+      const filteredSum = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      document.getElementById('expFilteredCount').textContent = list.length;
+      document.getElementById('expFilteredTotal').textContent = fmtMoney(filteredSum);
+
+      const tbody = document.getElementById('expensesTableBody');
+      const empty = document.getElementById('expensesEmpty');
+
+      if (list.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      tbody.innerHTML = list.map(e => {
+        const catName = (e.category || '').trim() || '—';
+        const color = colorForLabel(catName);
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap num">${escapeHtml(e.date)}</td>
+            <td class="px-4 py-3">
+              <div class="font-semibold text-slate-800">${escapeHtml(e.title)}</div>
+              ${e.notes ? `<div class="text-xs text-slate-400 mt-0.5">${escapeHtml(e.notes)}</div>` : ''}
+            </td>
+            <td class="px-4 py-3 text-xs font-medium text-slate-700 whitespace-nowrap">${escapeHtml(e.recipient || '—')}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              ${e.category ? `<span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700"><span class="w-2 h-2 rounded-full" style="background:${color}"></span>${escapeHtml(e.category)}</span>` : '—'}
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${escapeHtml(e.payment || '—')}</td>
+            <td class="px-4 py-3 font-bold text-rose-600 whitespace-nowrap num">${fmtMoney(e.amount)}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap no-print">
+              <button type="button" data-edit-exp="${escapeHtml(e.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-700 hover:bg-brand-50 transition" title="تعديل">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button type="button" data-del-exp="${escapeHtml(e.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" title="حذف">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderIncome() {
+      const total = state.income.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const byType = {};
+      state.income.forEach(i => {
+        const key = (i.type || '').trim() || 'غير محدد';
+        byType[key] = (byType[key] || 0) + (Number(i.amount) || 0);
+      });
+      const topType = Object.entries(byType).sort((a, b) => b[1] - a[1])[0];
+
+      document.getElementById('incomeSummaryCards').innerHTML = `
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-semibold">إجمالي الدخل</div>
+          <div class="text-xl font-bold text-emerald-700 num mt-1">${fmtMoney(total)}</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-semibold">عدد الدفعات</div>
+          <div class="text-xl font-bold text-slate-900 num mt-1">${state.income.length}</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-semibold">أكبر مصدر دخل</div>
+          <div class="text-base font-bold text-slate-900 mt-1">${topType ? `${escapeHtml(topType[0])} (${fmtMoney(topType[1])})` : '—'}</div>
+        </div>
+      `;
+
+      const tbody = document.getElementById('incomeTableBody');
+      const empty = document.getElementById('incomeEmpty');
+      if (state.income.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      const sorted = [...state.income].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      tbody.innerHTML = sorted.map(i => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap num">${escapeHtml(i.date)}</td>
+          <td class="px-4 py-3">
+            <div class="font-semibold text-slate-800">${escapeHtml(i.title)}</div>
+            ${i.notes ? `<div class="text-xs text-slate-400 mt-0.5">${escapeHtml(i.notes)}</div>` : ''}
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            ${i.type ? `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">${escapeHtml(i.type)}</span>` : '—'}
+          </td>
+          <td class="px-4 py-3 font-bold text-emerald-700 whitespace-nowrap num">${fmtMoney(i.amount)}</td>
+          <td class="px-4 py-3 text-center whitespace-nowrap no-print">
+            <button type="button" data-edit-inc="${escapeHtml(i.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-700 hover:bg-brand-50 transition" title="تعديل">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+            </button>
+            <button type="button" data-del-inc="${escapeHtml(i.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" title="حذف">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderPrintSheet() {
+      const totalIncome = state.income.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const totalExpenses = getTotalExpenses();
+      const balance = totalIncome - totalExpenses;
+
+      const dateEl = document.getElementById('printSheetDate');
+      if (dateEl) dateEl.textContent = `تاريخ الطباعة: ${todayISO()}`;
+      const incEl = document.getElementById('printKpiIncome');
+      if (incEl) incEl.textContent = fmtMoney(totalIncome);
+      const expEl = document.getElementById('printKpiExpenses');
+      if (expEl) expEl.textContent = fmtMoney(totalExpenses);
+      const balEl = document.getElementById('printKpiBalance');
+      if (balEl) {
+        balEl.textContent = fmtMoney(balance);
+        balEl.className = balance > 0
+          ? 'text-xl font-bold text-emerald-600 num mt-1'
+          : balance < 0
+            ? 'text-xl font-bold text-rose-600 num mt-1'
+            : 'text-xl font-bold text-slate-900 num mt-1';
+      }
+
+      const listEl = document.getElementById('printRecentList');
+      if (!listEl) return;
+      const combined = [
+        ...state.income.map(i => ({ ...i, _kind: 'income' })),
+        ...state.expenses.map(e => ({ ...e, _kind: 'expense' }))
+      ];
+      combined.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const recent = combined.slice(0, 8);
+      if (recent.length === 0) {
+        listEl.innerHTML = `<div class="py-6 text-center text-slate-400 text-sm">لا توجد عمليات دخل أو مصاريف مسجلة بعد.</div>`;
+        return;
+      }
+      listEl.innerHTML = recent.map(item => {
+        const isInc = item._kind === 'income';
+        const dotColor = isInc ? 'bg-emerald-500' : 'bg-rose-500';
+        const amountClass = isInc ? 'text-emerald-600' : 'text-rose-600';
+        const metaParts = isInc
+          ? [item.type ? escapeHtml(item.type) : '', escapeHtml(item.date)].filter(Boolean)
+          : [item.recipient ? `إلى: ${escapeHtml(item.recipient)}` : '', item.category ? escapeHtml(item.category) : '', escapeHtml(item.date), item.payment ? escapeHtml(item.payment) : ''].filter(Boolean);
+        return `
+          <div class="py-2 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0 ${dotColor}"></span>
+              <div class="min-w-0">
+                <div class="text-sm font-semibold text-slate-900">${escapeHtml(item.title)}</div>
+                <div class="text-xs text-slate-500">${metaParts.join(' • ')}</div>
+              </div>
+            </div>
+            <div class="text-sm font-bold ${amountClass} num shrink-0" dir="ltr">${fmtMoney(item.amount)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderDashboard();
+      renderExpenses();
+      renderIncome();
+      renderPrintSheet();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---- MODALS ----
+    function openExpenseModal(existingId = null) {
+      const exp = existingId ? state.expenses.find(x => x.id === existingId) : null;
+      const recipients = getUniqueValues(state.expenses, 'recipient');
+      const categories = getUniqueValues(state.expenses, 'category');
+      const payments = getUniqueValues(state.expenses, 'payment');
+
+      openModal(exp ? 'تعديل المصروف' : 'إضافة مصروف جديد', `
+        <form id="expenseForm" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">الوصف *</label>
+            <input name="title" required value="${escapeHtml(exp ? exp.title : '')}" placeholder="أدخل وصف المصروف" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">لمن ذهب هذا المصروف؟ *</label>
+            <input name="recipient" list="recipientsDatalist" required value="${escapeHtml(exp ? (exp.recipient || '') : '')}" placeholder="اكتب اسم الشخص أو الجهة" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <datalist id="recipientsDatalist">${recipients.map(r => `<option value="${escapeHtml(r)}">`).join('')}</datalist>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">المبلغ (${escapeHtml(state.profile.currency)}) *</label>
+              <input name="amount" type="number" step="any" min="0.01" required value="${exp ? exp.amount : ''}" placeholder="0" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 num">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">التاريخ *</label>
+              <input name="date" type="date" required value="${escapeHtml(exp ? exp.date : todayISO())}" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">النوع (اختياري)</label>
+              <input name="category" list="categoriesDatalist" value="${escapeHtml(exp ? (exp.category || '') : '')}" placeholder="اكتب النوع" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <datalist id="categoriesDatalist">${categories.map(c => `<option value="${escapeHtml(c)}">`).join('')}</datalist>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">طريقة الدفع (اختياري)</label>
+              <input name="payment" list="paymentsDatalist" value="${escapeHtml(exp ? (exp.payment || '') : '')}" placeholder="اكتب طريقة الدفع" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <datalist id="paymentsDatalist">${payments.map(p => `<option value="${escapeHtml(p)}">`).join('')}</datalist>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ملاحظة (اختياري)</label>
+            <input name="notes" value="${escapeHtml(exp ? (exp.notes || '') : '')}" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" id="cancelExpModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">إلغاء</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-brand-700 hover:bg-brand-800 transition">${exp ? 'حفظ التعديلات' : 'إضافة'}</button>
+          </div>
+        </form>
+      `, () => {
+        document.getElementById('cancelExpModal').addEventListener('click', () => closeModal(false));
+        document.getElementById('expenseForm').addEventListener('submit', ev => {
+          ev.preventDefault();
+          const fd = new FormData(ev.target);
+          const item = {
+            id: exp ? exp.id : uid('e'),
+            title: String(fd.get('title')).trim(),
+            recipient: String(fd.get('recipient') || '').trim(),
+            amount: Number(fd.get('amount')) || 0,
+            date: String(fd.get('date')),
+            category: String(fd.get('category') || '').trim(),
+            payment: String(fd.get('payment') || '').trim(),
+            notes: String(fd.get('notes') || '').trim()
+          };
+          if (!item.title || !item.recipient || item.amount <= 0) {
+            showToast('أكمل الوصف، لمن ذهب، ومبلغ أكبر من صفر', 'error');
+            return;
+          }
+          if (exp) {
+            const idx = state.expenses.findIndex(x => x.id === exp.id);
+            if (idx > -1) state.expenses[idx] = item;
+            showToast('تم تعديل المصروف');
+          } else {
+            state.expenses.unshift(item);
+            showToast('تم تسجيل المصروف');
+          }
+          saveState();
+          try { history.replaceState({ tab: activeTab, kind: navHistory.length > 1 ? 'tab' : 'root' }, ''); } catch (e) {}
+          closeModal(true);
+          renderAll();
+        });
+      });
+    }
+
+    function openIncomeModal(existingId = null) {
+      const inc = existingId ? state.income.find(x => x.id === existingId) : null;
+      const types = getUniqueValues(state.income, 'type');
+
+      openModal(inc ? 'تعديل الدخل' : 'إضافة دخل جديد', `
+        <form id="incomeForm" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">الوصف / المصدر *</label>
+            <input name="title" required value="${escapeHtml(inc ? inc.title : '')}" placeholder="أدخل مصدر الدخل" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">المبلغ (${escapeHtml(state.profile.currency)}) *</label>
+              <input name="amount" type="number" step="any" min="0.01" required value="${inc ? inc.amount : ''}" placeholder="0" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 num">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">التاريخ *</label>
+              <input name="date" type="date" required value="${escapeHtml(inc ? inc.date : todayISO())}" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">النوع (اختياري)</label>
+            <input name="type" list="incomeTypesDatalist" value="${escapeHtml(inc ? (inc.type || '') : '')}" placeholder="اكتب النوع" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <datalist id="incomeTypesDatalist">${types.map(t => `<option value="${escapeHtml(t)}">`).join('')}</datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ملاحظة (اختياري)</label>
+            <input name="notes" value="${escapeHtml(inc ? (inc.notes || '') : '')}" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" id="cancelIncModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">إلغاء</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition">${inc ? 'حفظ التعديلات' : 'إضافة'}</button>
+          </div>
+        </form>
+      `, () => {
+        document.getElementById('cancelIncModal').addEventListener('click', () => closeModal(false));
+        document.getElementById('incomeForm').addEventListener('submit', ev => {
+          ev.preventDefault();
+          const fd = new FormData(ev.target);
+          const item = {
+            id: inc ? inc.id : uid('i'),
+            title: String(fd.get('title')).trim(),
+            amount: Number(fd.get('amount')) || 0,
+            date: String(fd.get('date')),
+            type: String(fd.get('type') || '').trim(),
+            notes: String(fd.get('notes') || '').trim()
+          };
+          if (!item.title || item.amount <= 0) {
+            showToast('أدخل المصدر ومبلغ أكبر من صفر', 'error');
+            return;
+          }
+          if (inc) {
+            const idx = state.income.findIndex(x => x.id === inc.id);
+            if (idx > -1) state.income[idx] = item;
+            showToast('تم تعديل الدخل');
+          } else {
+            state.income.unshift(item);
+            showToast('تم تسجيل الدخل');
+          }
+          saveState();
+          closeModal();
+          renderAll();
+        });
+      });
+    }
+
+    // ---- EXPORT ----
+    function downloadBlob(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+    }
+
+    function xmlEsc(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Pure offline SpreadsheetML Excel export (.xls) matching exact attached template styling:
+    // RTL sheet, Header fill #0E7C66 + Cairo 14 Bold White + thin black borders,
+    // Body fill none + Arial 14 Black + centered + thin black borders.
+    function buildStyledExcelXml(sheetName, headers, rows, colWidths) {
+      const safeSheet = xmlEsc(sheetName).slice(0, 31);
+      const colsXml = (colWidths || headers.map(() => 140))
+        .map(w => `<Column ss:Width="${w}"/>`).join('');
+      const headerCells = headers
+        .map(h => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${xmlEsc(h)}</Data></Cell>`)
+        .join('');
+      const bodyRows = rows.map(r => {
+        const cells = r.map(val => {
+          const isNum = typeof val === 'number' && Number.isFinite(val);
+          const type = isNum ? 'Number' : 'String';
+          return `<Cell ss:StyleID="cell"><Data ss:Type="${type}">${isNum ? val : xmlEsc(val)}</Data></Cell>`;
+        }).join('');
+        return `<Row ss:Height="24">${cells}</Row>`;
+      }).join('');
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="Default" ss:Name="Normal">
+   <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+   <Font ss:FontName="Arial" ss:Size="14" ss:Color="#000000"/>
+  </Style>
+  <Style ss:ID="hdr">
+   <Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+   </Borders>
+   <Font ss:FontName="Cairo" ss:Size="14" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#0E7C66" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="cell">
+   <Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+   </Borders>
+   <Font ss:FontName="Arial" ss:Size="14" ss:Color="#000000"/>
+  </Style>
+ </Styles>
+ <Worksheet ss:Name="${safeSheet}">
+  <Table>
+   ${colsXml}
+   <Row ss:Height="44">${headerCells}</Row>
+   ${bodyRows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DisplayRightToLeft/>
+   <PageSetup>
+    <Layout x:Orientation="Landscape"/>
+   </PageSetup>
+  </WorksheetOptions>
+ </Worksheet>
+</Workbook>`;
+    }
+
+    function exportExpensesCSV() {
+      const headers = ['التاريخ', 'المصروف', 'لمن ذهب', 'النوع', 'المبلغ', 'العملة', 'طريقة الدفع', 'ملاحظة'];
+      const rows = state.expenses.map(e => [
+        e.date || '', e.title || '', e.recipient || '', e.category || '', Number(e.amount) || 0, state.profile.currency || '₪', e.payment || '', e.notes || ''
+      ]);
+      const xml = buildStyledExcelXml('المصاريف', headers, rows, [110, 180, 150, 130, 100, 75, 130, 190]);
+      downloadBlob(xml, `المصاريف_${todayISO()}.xls`, 'application/vnd.ms-excel;charset=utf-8;');
+      showToast('تم تنزيل ملف المصاريف (Excel) بالتنسيق المعتمد');
+    }
+
+    function exportIncomeCSV() {
+      const headers = ['التاريخ', 'الوصف', 'النوع', 'المبلغ', 'العملة', 'ملاحظة'];
+      const rows = state.income.map(i => [
+        i.date || '', i.title || '', i.type || '', Number(i.amount) || 0, state.profile.currency || '₪', i.notes || ''
+      ]);
+      const xml = buildStyledExcelXml('الدخل', headers, rows, [110, 190, 140, 100, 75, 190]);
+      downloadBlob(xml, `الدخل_${todayISO()}.xls`, 'application/vnd.ms-excel;charset=utf-8;');
+      showToast('تم تنزيل ملف الدخل (Excel) بالتنسيق المعتمد');
+    }
+
+    function exportJSON() {
+      downloadBlob(JSON.stringify(state, null, 2), `نسخة_مصاريفي_${todayISO()}.json`, 'application/json');
+      showToast('تم تنزيل النسخة الاحتياطية');
+    }
+
+    // ---- EVENTS ----
+    document.getElementById('menuToggleBtn').addEventListener('click', openDrawer);
+    document.getElementById('drawerCloseBtn').addEventListener('click', () => closeDrawer(false));
+    document.getElementById('drawerBackdrop').addEventListener('click', () => closeDrawer(false));
+
+    document.querySelectorAll('.drawer-item').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('[data-goto]').forEach(el => {
+      el.addEventListener('click', () => switchTab(el.dataset.goto));
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          switchTab(el.dataset.goto);
+        }
+      });
+    });
+
+    document.getElementById('drawerAddExpenseBtn').addEventListener('click', () => openExpenseModal());
+    document.getElementById('drawerAddIncomeBtn').addEventListener('click', () => openIncomeModal());
+
+    // Dark Mode
+    const THEME_KEY = 'personal_expenses_theme_v1';
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      const btn = document.getElementById('themeToggleBtn');
+      if (btn) {
+        btn.title = isDark ? 'الوضع النهاري' : 'الوضع الليلي';
+        btn.innerHTML = `<i id="themeIcon" data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+    let currentTheme = 'light';
+    try { currentTheme = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
+    applyTheme(currentTheme);
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem(THEME_KEY, currentTheme); } catch (e) {}
+      applyTheme(currentTheme);
+    });
+
+    // Sync & Backup Modal (matching requested design, without الدورة exports)
+    const LAST_SYNC_KEY = 'personal_expenses_last_sync_v1';
+    function formatSyncTime(iso) {
+      const d = iso ? new Date(iso) : new Date();
+      if (Number.isNaN(d.getTime())) return '—';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} | ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    function recordSync() {
+      const now = new Date().toISOString();
+      try { localStorage.setItem(LAST_SYNC_KEY, now); } catch (e) {}
+      return now;
+    }
+    function getLastSyncText() {
+      try {
+        const raw = localStorage.getItem(LAST_SYNC_KEY);
+        if (raw) return formatSyncTime(raw);
+      } catch (e) {}
+      return formatSyncTime(recordSync());
+    }
+
+    // --- Cloud Storage (Firebase) Configuration ---
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCJwEs9MCrc7f_pxPHS9XufoDZDJz9iOGo",
+      authDomain: "accounts-d34f0.firebaseapp.com",
+      projectId: "accounts-d34f0",
+      storageBucket: "accounts-d34f0.firebasestorage.app",
+      messagingSenderId: "132269248600",
+      appId: "1:132269248600:web:72a5575dca2a68422ffa2d"
+    };
+
+    let cloudAuth = null;
+    let cloudDb = null;
+    let currentCloudUser = null;
+    let isCloudConnected = false;
+
+    function updateSyncButtonUI() {
+      const btn = document.getElementById('syncBtn');
+      const dot = document.getElementById('syncDot');
+      if (!btn || !dot) return;
+      if (isCloudConnected) {
+        btn.classList.add('sync-connected', 'bg-emerald-50', 'hover:bg-emerald-100', 'text-emerald-800', 'border-emerald-200');
+        btn.classList.remove('bg-slate-100', 'hover:bg-slate-200', 'text-slate-700', 'border-slate-200');
+        dot.classList.remove('bg-slate-400', 'bg-amber-400');
+        dot.classList.add('bg-emerald-500');
+      } else {
+        btn.classList.remove('sync-connected', 'bg-emerald-50', 'hover:bg-emerald-100', 'text-emerald-800', 'border-emerald-200');
+        btn.classList.add('bg-slate-100', 'hover:bg-slate-200', 'text-slate-700', 'border-slate-200');
+        dot.classList.remove('bg-emerald-500', 'bg-amber-400');
+        dot.classList.add('bg-slate-400');
+      }
+    }
+
+    function initCloud() {
+      if (!FIREBASE_CONFIG || typeof firebase === 'undefined') {
+        isCloudConnected = false;
+        updateSyncButtonUI();
+        return;
+      }
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        cloudAuth = firebase.auth();
+        cloudDb = firebase.firestore();
+        cloudAuth.onAuthStateChanged(async user => {
+          currentCloudUser = user;
+          isCloudConnected = Boolean(user);
+          updateSyncButtonUI();
+          if (user) {
+            await pullFromCloud();
+          }
+          if (!document.getElementById('modalBackdrop').classList.contains('hidden') && document.getElementById('modalTitle').textContent === 'المزامنة والتخزين الاحتياطي') {
+            openSyncModal();
+          }
+        });
+      } catch (e) {
+        isCloudConnected = false;
+        updateSyncButtonUI();
+      }
+    }
+
+    async function pushToCloud() {
+      if (!cloudDb || !currentCloudUser) return false;
+      try {
+        const ts = recordSync();
+        await cloudDb.collection('users').doc(currentCloudUser.uid).set({
+          appData: state,
+          updatedAt: ts
+        }, { merge: true });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function pullFromCloud() {
+      if (!cloudDb || !currentCloudUser) return false;
+      try {
+        const doc = await cloudDb.collection('users').doc(currentCloudUser.uid).get();
+        if (doc.exists) {
+          const data = doc.data();
+          if (data && data.appData && Array.isArray(data.appData.expenses) && Array.isArray(data.appData.income)) {
+            state = data.appData;
+            saveState(true);
+            recordSync();
+            renderAll();
+            return true;
+          }
+        }
+        return false;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function googleSvgIcon() {
+      return `<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+      </svg>`;
+    }
+
+    function openSyncModal() {
+      const projectText = FIREBASE_CONFIG && FIREBASE_CONFIG.projectId
+        ? `مشروع السحابة: ${escapeHtml(FIREBASE_CONFIG.projectId)} • حفظ محلي فوري`
+        : 'بانتظار إعدادات التخزين السحابي • حفظ محلي فوري';
+
+      const statusBadgeHtml = isCloudConnected && FIREBASE_CONFIG
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            سحابة جوجل نشطة (${escapeHtml(FIREBASE_CONFIG.projectId)})
+          </span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-700">
+            <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+            غير متصل بالسحابة (حفظ محلي)
+          </span>`;
+
+      const googleSectionHtml = currentCloudUser
+        ? `<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${currentCloudUser.photoURL
+                ? `<img src="${escapeHtml(currentCloudUser.photoURL)}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200">`
+                : `<div class="w-10 h-10 rounded-full bg-brand-100 text-brand-800 font-bold flex items-center justify-center shrink-0">${escapeHtml((currentCloudUser.displayName || 'G').charAt(0))}</div>`}
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(currentCloudUser.displayName || 'حساب جوجل')}</div>
+                <div class="text-xs text-slate-500 truncate">${escapeHtml(currentCloudUser.email || '')}</div>
+              </div>
+            </div>
+            <button type="button" id="googleSignOutBtn" class="shrink-0 text-xs font-bold text-rose-600 bg-white border border-rose-200 hover:bg-rose-50 px-3 py-1.5 rounded-xl transition">
+              تسجيل الخروج
+            </button>
+          </div>`
+        : `<button type="button" id="googleSignInBtn" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-xs text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition">
+            ${googleSvgIcon()}
+            <span>تسجيل الدخول بحساب جوجل</span>
+          </button>`;
+
+      openModal('المزامنة والتخزين الاحتياطي', `
+        <div class="space-y-4">
+          <p class="text-xs text-slate-500 -mt-2">${projectText}</p>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              ${statusBadgeHtml}
+              <button type="button" id="syncNowBtn" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+                <i id="syncModalIcon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                مزامنة الآن
+              </button>
+            </div>
+            <div class="text-xs text-slate-600 num">
+              آخر مزامنة: <strong id="lastSyncText" class="text-slate-900">${escapeHtml(getLastSyncText())}</strong>
+            </div>
+          </div>
+
+          ${googleSectionHtml}
+
+          <div class="space-y-2.5 pt-1">
+            <h4 class="text-sm font-bold text-slate-900">نسخ احتياطي واستعادة قاعدة البيانات (JSON)</h4>
+            <button type="button" id="syncDownloadJsonBtn" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition border border-slate-200">
+              تنزيل نسخة (JSON)
+            </button>
+            <label class="block w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold text-center cursor-pointer transition border border-slate-200">
+              استعادة نسخة (JSON)
+              <input id="syncImportJsonInput" type="file" accept=".json,application/json" class="hidden">
+            </label>
+          </div>
+        </div>
+      `, () => {
+        const signInBtn = document.getElementById('googleSignInBtn');
+        if (signInBtn) {
+          signInBtn.addEventListener('click', async () => {
+            if (!cloudAuth) {
+              showToast('أرسل إعدادات Firebase أولاً لتفعيل الربط بحساب جوجل', 'error');
+              return;
+            }
+            try {
+              const provider = new firebase.auth.GoogleAuthProvider();
+              await cloudAuth.signInWithPopup(provider);
+              showToast('تم الاتصال بحساب جوجل بنجاح');
+            } catch (err) {
+              showToast('تعذّر تسجيل الدخول بحساب جوجل، تأكد من الإعدادات', 'error');
+            }
+          });
+        }
+
+        const signOutBtn = document.getElementById('googleSignOutBtn');
+        if (signOutBtn) {
+          signOutBtn.addEventListener('click', async () => {
+            if (!cloudAuth) return;
+            try {
+              await cloudAuth.signOut();
+              showToast('تم تسجيل الخروج');
+            } catch (err) {
+              showToast('تعذّر تسجيل الخروج', 'error');
+            }
+          });
+        }
+
+        document.getElementById('syncNowBtn').addEventListener('click', async () => {
+          const icon = document.getElementById('syncModalIcon');
+          const topIcon = document.getElementById('syncIcon');
+          if (icon) icon.classList.add('animate-spin');
+          if (topIcon) topIcon.classList.add('animate-spin');
+          saveState(true);
+          let syncedCloud = false;
+          if (isCloudConnected) {
+            syncedCloud = await pushToCloud();
+          }
+          const ts = recordSync();
+          setTimeout(() => {
+            if (icon) icon.classList.remove('animate-spin');
+            if (topIcon) topIcon.classList.remove('animate-spin');
+            const label = document.getElementById('lastSyncText');
+            if (label) label.textContent = formatSyncTime(ts);
+            renderAll();
+            showToast(syncedCloud ? 'تمت المزامنة مع السحابة بنجاح' : 'تم حفظ البيانات محلياً');
+          }, 350);
+        });
+
+        document.getElementById('syncDownloadJsonBtn').addEventListener('click', exportJSON);
+
+        document.getElementById('syncImportJsonInput').addEventListener('change', e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = async () => {
+            try {
+              const parsed = JSON.parse(String(reader.result));
+              if (!parsed || !parsed.profile || !Array.isArray(parsed.expenses) || !Array.isArray(parsed.income)) {
+                throw new Error('invalid');
+              }
+              state = parsed;
+              saveState(true);
+              if (isCloudConnected) await pushToCloud();
+              const ts = recordSync();
+              const label = document.getElementById('lastSyncText');
+              if (label) label.textContent = formatSyncTime(ts);
+              renderAll();
+              showToast('تمت استعادة النسخة الاحتياطية');
+            } catch (err) {
+              showToast('تعذرت قراءة الملف، تأكد أنه ملف JSON صالح', 'error');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+      });
+    }
+
+    document.getElementById('syncBtn').addEventListener('click', openSyncModal);
+    initCloud();
+    document.getElementById('addExpenseTabBtn').addEventListener('click', () => openExpenseModal());
+    document.getElementById('addIncomeTabBtn').addEventListener('click', () => openIncomeModal());
+
+    document.getElementById('modalCloseBtn').addEventListener('click', () => closeModal(false));
+    document.getElementById('modalBackdrop').addEventListener('click', e => {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    });
+
+    ['expSearch', 'expFilterCat', 'expFilterRecipient', 'expSort'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderExpenses);
+      document.getElementById(id).addEventListener('change', renderExpenses);
+    });
+
+    function setFiltersOpen(open, fromPop = false) {
+      const panel = document.getElementById('expFiltersPanel');
+      const btn = document.getElementById('toggleFiltersBtn');
+      if (!panel || !btn) return;
+      const isHidden = !open;
+      panel.classList.toggle('hidden', isHidden);
+      btn.setAttribute('aria-expanded', String(open));
+      btn.classList.toggle('bg-brand-50', open);
+      btn.classList.toggle('text-brand-700', open);
+      btn.classList.toggle('border-brand-200', open);
+      btn.classList.toggle('bg-slate-100', isHidden);
+      btn.classList.toggle('text-slate-700', isHidden);
+      btn.classList.toggle('border-slate-200', isHidden);
+      if (open && !fromPop) {
+        pushNavState('filters');
+      } else if (!open && !fromPop && history.state && history.state.kind === 'filters') {
+        safeHistoryBack();
+      }
+    }
+
+    document.getElementById('toggleFiltersBtn').addEventListener('click', () => {
+      const panel = document.getElementById('expFiltersPanel');
+      setFiltersOpen(panel.classList.contains('hidden'));
+    });
+
+    document.getElementById('expResetFilters').addEventListener('click', () => {
+      document.getElementById('expSearch').value = '';
+      document.getElementById('expFilterCat').value = '';
+      document.getElementById('expFilterRecipient').value = '';
+      document.getElementById('expSort').value = 'date-desc';
+      renderExpenses();
+    });
+
+    document.getElementById('expensesTableBody').addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-edit-exp]');
+      const delBtn = e.target.closest('[data-del-exp]');
+      if (editBtn) openExpenseModal(editBtn.dataset.editExp);
+      if (delBtn) {
+        const id = delBtn.dataset.delExp;
+        const item = state.expenses.find(x => x.id === id);
+        if (!item) return;
+        confirmModal('حذف المصروف', `هل تريد حذف "${item.title}" بقيمة ${fmtMoney(item.amount)}؟`, 'حذف', () => {
+          state.expenses = state.expenses.filter(x => x.id !== id);
+          saveState();
+          renderAll();
+          showToast('تم حذف المصروف');
+        });
+      }
+    });
+
+    document.getElementById('incomeTableBody').addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-edit-inc]');
+      const delBtn = e.target.closest('[data-del-inc]');
+      if (editBtn) openIncomeModal(editBtn.dataset.editInc);
+      if (delBtn) {
+        const id = delBtn.dataset.delInc;
+        const item = state.income.find(x => x.id === id);
+        if (!item) return;
+        confirmModal('حذف الدخل', `هل تريد حذف "${item.title}" بقيمة ${fmtMoney(item.amount)}؟`, 'حذف', () => {
+          state.income = state.income.filter(x => x.id !== id);
+          saveState();
+          renderAll();
+          showToast('تم حذف الدخل');
+        });
+      }
+    });
+
+    document.getElementById('expExportBtn').addEventListener('click', exportExpensesCSV);
+    document.getElementById('reportExportExpensesCsv').addEventListener('click', exportExpensesCSV);
+    document.getElementById('reportExportIncomeCsv').addEventListener('click', exportIncomeCSV);
+    document.getElementById('exportJsonBtn').addEventListener('click', exportJSON);
+    document.getElementById('printReportBtn').addEventListener('click', () => { renderPrintSheet(); window.print(); });
+
+    document.getElementById('importJsonInput').addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!parsed || !parsed.profile || !Array.isArray(parsed.expenses) || !Array.isArray(parsed.income)) {
+            throw new Error('invalid');
+          }
+          state = parsed;
+          saveState();
+          renderAll();
+          showToast('تمت استعادة النسخة الاحتياطية');
+        } catch (err) {
+          showToast('تعذرت قراءة الملف، تأكد أنه ملف JSON صالح', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Step-by-step Back Navigation (browser / Android Back button)
+    try {
+      history.replaceState({ tab: 'dashboard', kind: 'root' }, '');
+    } catch (e) {}
+
+    window.addEventListener('popstate', () => {
+      isHandlingPopState = true;
+      try {
+        // 1. Close modal first if open
+        if (isModalOpen()) {
+          closeModal(true);
+          return;
+        }
+        // 2. Close side drawer if open
+        if (isDrawerOpen()) {
+          closeDrawer(true);
+          return;
+        }
+        // 3. Close filters panel if open on expenses page
+        const fp = document.getElementById('expFiltersPanel');
+        if (activeTab === 'expenses' && fp && !fp.classList.contains('hidden')) {
+          setFiltersOpen(false, true);
+          return;
+        }
+        // 4. Step back to previous visited tab
+        if (navHistory.length > 1) {
+          navHistory.pop();
+          const prevTab = navHistory[navHistory.length - 1] || 'dashboard';
+          switchTab(prevTab, true);
+          return;
+        }
+        // 5. Fallback to dashboard if somehow elsewhere
+        if (activeTab !== 'dashboard') {
+          navHistory = ['dashboard'];
+          switchTab('dashboard', true);
+        }
+      } finally {
+        setTimeout(() => { isHandlingPopState = false; }, 50);
+      }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
