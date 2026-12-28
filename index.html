@@ -1347,8 +1347,8 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
           isCloudConnected = Boolean(user);
           updateSyncButtonUI();
           if (user) {
-            await pullFromCloud();
-          }
+            pullFromCloud();
+          } else if (stopListen) { stopListen(); stopListen = null; remoteReady = false; }
           if (!document.getElementById('modalBackdrop').classList.contains('hidden') && document.getElementById('modalTitle').textContent === 'المزامنة والتخزين الاحتياطي') {
             openSyncModal();
           }
@@ -1359,39 +1359,69 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
       }
     }
 
-    async function pushToCloud() {
-      if (!cloudDb || !currentCloudUser) return false;
-      try {
-        const ts = recordSync();
-        await cloudDb.collection('users').doc(currentCloudUser.uid).set({
-          appData: state,
-          updatedAt: ts
-        }, { merge: true });
-        return true;
-      } catch (e) {
-        return false;
-      }
+    function canon(v) {
+      if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+      if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+      return JSON.stringify(v === undefined ? null : v);
+    }
+    // دمج ثلاثي: ما لم يتغير محلياً منذ آخر مزامنة يؤخذ من السحابة
+    function mergeData(base, local, remote) {
+      const out = {};
+      new Set([...Object.keys(local), ...Object.keys(remote)]).forEach(key => {
+        const l = local[key], r = remote[key], b = base ? base[key] : undefined;
+        const byId = a => Array.isArray(a) && a.every(x => x && x.id !== undefined);
+        if (byId(l) && byId(r)) {
+          const map = a => new Map((a || []).map(x => [x.id, x]));
+          const L = map(l), R = map(r), B = map(b), res = [];
+          new Set([...L.keys(), ...R.keys()]).forEach(id => {
+            const changed = base ? canon(L.get(id)) !== canon(B.get(id)) : !R.has(id);
+            const item = changed ? L.get(id) : R.get(id);
+            if (item) res.push(item);
+          });
+          out[key] = res.sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
+        } else {
+          const changed = base ? canon(l) !== canon(b) : r === undefined;
+          const val = changed ? l : r;
+          if (val !== undefined) out[key] = val;
+        }
+      });
+      return out;
     }
 
-    async function pullFromCloud() {
-      if (!cloudDb || !currentCloudUser) return false;
-      try {
-        const doc = await cloudDb.collection('users').doc(currentCloudUser.uid).get();
-        if (doc.exists) {
-          const data = doc.data();
-          if (data && data.appData && Array.isArray(data.appData.expenses) && Array.isArray(data.appData.income)) {
-            state = data.appData;
-            saveState(true);
-            recordSync();
-            renderAll();
-            return true;
-          }
-        }
-        return false;
-      } catch (e) {
-        return false;
-      }
+    let stopListen = null, remoteReady = false;
+    const baseKey = () => 'sync_base_' + currentCloudUser.uid;
+    function syncError(e) {
+      showToast(e && e.code === 'permission-denied' ? 'المزامنة مرفوضة: راجع قواعد Firestore' : 'تعذرت المزامنة: ' + ((e && e.code) || ''), 'error');
     }
+    async function pushToCloud() {
+      if (!cloudDb || !currentCloudUser || !remoteReady) return false;
+      try {
+        const data = JSON.parse(JSON.stringify(state));
+        const key = baseKey();
+        await cloudDb.collection('users').doc(currentCloudUser.uid).set({ appData: data, updatedAt: recordSync() });
+        localStorage.setItem(key, JSON.stringify(data));
+        return true;
+      } catch (e) { syncError(e); return false; }
+    }
+    function pullFromCloud() {
+      if (stopListen) stopListen();
+      remoteReady = false;
+      if (!cloudDb || !currentCloudUser) return;
+      stopListen = cloudDb.collection('users').doc(currentCloudUser.uid).onSnapshot({ includeMetadataChanges: true }, doc => {
+        if (doc.metadata.fromCache || doc.metadata.hasPendingWrites) return;
+        remoteReady = true;
+        const remote = doc.exists && doc.data().appData;
+        if (!remote) { pushToCloud(); return; }
+        let base = null;
+        try { base = JSON.parse(localStorage.getItem(baseKey())); } catch (e) {}
+        const merged = mergeData(base, state, remote);
+        localStorage.setItem(baseKey(), JSON.stringify(remote));
+        if (canon(merged) !== canon(state)) { state = merged; saveState(true); renderAll(); }
+        recordSync();
+        if (canon(merged) !== canon(remote)) pushToCloud();
+      }, syncError);
+    }
+
 
     function googleSvgIcon() {
       return `<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">

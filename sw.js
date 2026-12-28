@@ -1,4 +1,4 @@
-const CACHE_NAME = 'expense-manager-v1-xlsx';
+const CACHE_NAME = 'expense-manager-v1-xlsx-sync';
 const APP_SHELL = [
   './',
   './index.html',
